@@ -48,7 +48,7 @@ export const addInfraction = async (member: PartialGuildMember | GuildMember, re
 
     const infractionCount = memberDocument.infractions.length;
 
-    if (infractionCount === guildDocument?.infractionsTimeoutThreshold) {
+    if (infractionCount === guildDocument?.infractionsTimeoutThreshold && member.moderatable) {
         await member.timeout(9e5, infractionCount + " infractions");
     }
 
