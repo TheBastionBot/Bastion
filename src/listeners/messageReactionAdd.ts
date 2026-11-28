@@ -27,6 +27,7 @@ class MessageReactionAddListener extends Listener<"messageReactionAdd"> {
         if (memcache.get(key)) return;
 
         const guildDocument = await GuildModel.findById(reaction.message.guildId);
+        if (!guildDocument) return;
 
         // check whether the message has required number of reactions
         if (reaction.count < guildDocument.starboardThreshold) return;
