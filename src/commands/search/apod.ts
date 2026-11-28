@@ -3,21 +3,11 @@
  * @copyright 2022
  */
 import { ChatInputCommandInteraction } from "discord.js";
-import { Client, Command } from "@bastion/tesseract";
+import { Client, Command, Logger } from "@bastion/tesseract";
 
+import { APOD_URL, parseApod } from "../../utils/apod.js";
 import * as requests from "../../utils/requests.js";
-import Settings from "../../utils/settings.js";
-
-interface APOD {
-    copyright?: string;
-    date?: string;
-    explanation?: string;
-    hdurl?: string;
-    media_type?: string;
-    service_version?: string;
-    title?: string;
-    url?: string;
-}
+import sanitizeMessage from "../../utils/sanitizeMessage.js";
 
 class APODCommand extends Command {
     constructor() {
@@ -27,13 +17,31 @@ class APODCommand extends Command {
         });
     }
 
-    public async exec(interaction: ChatInputCommandInteraction<"cached">): Promise<void> {
+    public async exec(interaction: ChatInputCommandInteraction<"cached">): Promise<unknown> {
         await interaction.deferReply();
 
-        const { body } = await requests.get(`https://api.nasa.gov/planetary/apod?api_key=${ ((interaction.client as Client).settings as Settings)?.get("nasaApiKey") }`);
-        const apod: APOD = await body.json();
+        const client = interaction.client as Client;
+        const unavailable = (): Promise<unknown> => interaction.editReply(client.locales.getText(interaction.guildLocale, "searchUnavailable", { item: "Astronomy Picture of the Day" }));
 
-        await interaction.editReply(`[${ apod.title }](${ apod.hdurl || apod.url }) — ${ apod.explanation }`);
+        const response = await requests.get(APOD_URL).catch(Logger.error);
+        if (!response) return await unavailable();
+
+        const { body, statusCode } = response;
+
+        // undici doesn't follow redirects, so a 3xx is as unusable as an error
+        if (statusCode !== 200) {
+            Logger.error(`NASA APOD responded with ${ statusCode }: ${ await body.text().catch(() => "") }`);
+            return await unavailable();
+        }
+
+        const apod = parseApod(await body.json().catch(() => null));
+
+        if (!apod) {
+            Logger.error("NASA APOD responded without a recognisable APOD post");
+            return await unavailable();
+        }
+
+        return await interaction.editReply(sanitizeMessage(`[${ apod.title }](${ apod.media }) — ${ apod.explanation }`));
     }
 }
 

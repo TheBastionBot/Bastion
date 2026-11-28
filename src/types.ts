@@ -12,7 +12,6 @@ export namespace bastion {
         auth?: string;
         coinMarketCapApiKey?: string;
         faceitApiKey?: string;
-        nasaApiKey?: string;
         openai?: {
             baseURL?: string;
             apiKey?: string;

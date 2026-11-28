@@ -77,8 +77,6 @@ auth: ""
 
 # Required for `cryptocurrency` command.
 coinMarketCapApiKey: ""
-# Required for `apod` command.
-nasaApiKey: "DEMO_KEY"
 # Required for `chat` command to use the OpenAI's ChatGPT APIs, or any other
 # OpenAI compatible API, including self hosted ones, such as Ollama.
 # API pricing depends on these values.
