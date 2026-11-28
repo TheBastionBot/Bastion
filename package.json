@@ -10,7 +10,7 @@
     "license": "",
     "private": true,
     "engines": {
-        "node": ">=22.19.0"
+        "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
     },
     "scripts": {
         "build": "tsc",
@@ -31,38 +31,38 @@
         "@types/express": "^5.0.6",
         "@types/gamedig": "^5.0.3",
         "@types/http-errors": "^2.0.5",
-        "@types/jsdom": "^28.0.3",
-        "@types/node": "^24.13.3",
-        "@vitest/coverage-v8": "^4.1.11",
-        "eslint": "^10.7.0",
+        "@types/jsdom": "^30.0.0",
+        "@types/node": "^24.19.4",
+        "@vitest/coverage-v8": "^5.1.2",
+        "eslint": "^10.16.0",
         "typescript": "^6.0.3",
-        "typescript-eslint": "^8.65.0",
-        "vitest": "^4.1.11"
+        "typescript-eslint": "^8.74.0",
+        "vitest": "^5.1.2"
     },
     "dependencies": {
-        "@anthropic-ai/sdk": "^0.112.3",
+        "@anthropic-ai/sdk": "^1.14.0",
         "@bastion/tesseract": "^6.0.0",
-        "@discordjs/opus": "^0.10.0",
+        "@discordjs/opus": "^0.11.0",
         "@google/generative-ai": "^0.24.1",
         "@iamtraction/google-translate": "^3.0.0",
         "@iamtraction/play-dl": "^2.0.1",
         "@snazzah/davey": "^0.1.12",
         "discord-rpc": "^4.0.1",
-        "dotenv": "^17.4.2",
-        "emoji-regex": "^10.6.0",
+        "dotenv": "^18.0.10",
+        "emoji-regex": "^11.0.0",
         "gamedig": "^5.3.3",
-        "jsdom": "^29.1.1",
+        "jsdom": "^31.0.1",
         "libsodium-wrappers": "^0.8.4",
-        "mathjs": "^15.2.0",
-        "openai": "^6.48.0",
+        "mathjs": "^15.3.0",
+        "openai": "^7.65.0",
         "r6api.js": "^4.4.1",
-        "undici": "^8.10.2",
+        "undici": "^8.13.1",
         "ytpl": "^2.3.0"
     },
     "optionalDependencies": {
-        "bufferutil": "^4.1.0",
+        "bufferutil": "^4.2.0",
         "erlpack": "github:discord/erlpack",
-        "utf-8-validate": "^6.0.6",
+        "utf-8-validate": "^6.1.0",
         "zlib-sync": "^0.1.10"
     }
 }
