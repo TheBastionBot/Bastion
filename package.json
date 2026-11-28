@@ -40,7 +40,7 @@
         "vitest": "^4.1.11"
     },
     "dependencies": {
-        "@anthropic-ai/sdk": "^0.112.3",
+        "@anthropic-ai/sdk": "^1.14.0",
         "@bastion/tesseract": "^6.0.0",
         "@discordjs/opus": "^0.10.0",
         "@google/generative-ai": "^0.24.1",
@@ -54,7 +54,7 @@
         "jsdom": "^29.1.1",
         "libsodium-wrappers": "^0.8.4",
         "mathjs": "^15.3.0",
-        "openai": "^6.48.0",
+        "openai": "^7.65.0",
         "r6api.js": "^4.4.1",
         "undici": "^8.13.1",
         "ytpl": "^2.3.0"
