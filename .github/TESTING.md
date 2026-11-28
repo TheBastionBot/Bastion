@@ -1,5 +1,5 @@
 # Testing
-You need to run tests after every code change, so that you're sure your that
+You need to run tests after every code change, so that you're sure that
 your code is consistent with Bastion's [style guide] and doesn't break anything.
 
 ## Step 1: Automated Tests
@@ -7,10 +7,10 @@ your code is consistent with Bastion's [style guide] and doesn't break anything.
 After you've coded your heart out, run all the specified test scripts, by
 running this in your terminal:
 ```bash
-npm test && npm run build
+npm run lint && npm test && npm run build
 ```
-This will verify the consistency of the coding style and if Bastion boots
-successfully.
+This will verify the consistency of the coding style with ESLint, run the unit
+tests, and verify that Bastion type-checks and compiles with TypeScript.
 
 ## Step 2: Manual Tests
 
@@ -21,5 +21,5 @@ test for yourself that your changes to the code are working fine.
 
 
 <!-- Links -->
-[Style Guide]: https://raw.github.com/TheBastionBot/Bastion/main/.eslintrc.yml
+[Style Guide]: https://github.com/TheBastionBot/Bastion/blob/main/eslint.config.js
 [Bastion HQ]: https://discord.gg/fzx8fkt
