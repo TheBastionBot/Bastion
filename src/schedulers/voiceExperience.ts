@@ -78,7 +78,8 @@ class VoiceExperienceScheduler extends Scheduler {
             const byKey = new Map(memberDocuments.map(d => [ `${ d.guild }:${ d.user }`, d ]));
 
             const operations: mongoose.AnyBulkWriteOperation<Member>[] = [];
-            const levelChanges: { member: GuildMember; guildDocument: GuildDocument; level: number; leveledUp: boolean }[] = [];
+            const levelUps: { member: GuildMember; guildDocument: GuildDocument; level: number }[] = [];
+            const levelDowns: { member: GuildMember; level: number }[] = [];
 
             for (const guildDocument of guildDocuments) {
                 for (const member of eligibleByGuild.get(guildDocument.id)) {
@@ -92,16 +93,13 @@ class VoiceExperienceScheduler extends Scheduler {
                     // compute the XP award and the resulting level
                     const amount = VOICE_XP_PER_TICK * (member.premiumSinceTimestamp ? 2 : 1);
                     const newLevel = gamification.computeLevel(currentExperience + amount, guildDocument.gamificationMultiplier);
-                    const leveledUp = newLevel > currentLevel;
 
-                    // compute new level and credit the currency reward
                     const update: mongoose.mongo.UpdateFilter<Member> = { $inc: { experience: amount } };
-                    if (newLevel !== currentLevel) {
+                    if (newLevel > currentLevel) {
+                        levelUps.push({ member, guildDocument, level: newLevel });
+                    } else if (newLevel < currentLevel) {
                         update.$set = { level: newLevel };
-                        levelChanges.push({ member, guildDocument, level: newLevel, leveledUp });
-                    }
-                    if (leveledUp) {
-                        update.$inc = { experience: amount, balance: newLevel * gamification.DEFAUL_CURRENCY_REWARD_MULTIPLIER };
+                        levelDowns.push({ member, level: newLevel });
                     }
 
                     operations.push({
@@ -119,10 +117,14 @@ class VoiceExperienceScheduler extends Scheduler {
                 await MemberModel.bulkWrite(operations);
             }
 
-            // level change side effects for members who crossed a level this tick
-            for (const { member, guildDocument, level, leveledUp } of levelChanges) {
-                if (leveledUp) members.handleLevelUp(member, guildDocument, level);
-                else members.assignLevelRoles(member, level).catch(Logger.error);
+            // update level roles for members who dropped a level this tick
+            for (const { member, level } of levelDowns) {
+                members.assignLevelRoles(member, level).catch(Logger.error);
+            }
+
+            // award the level up to members who crossed a level this tick
+            for (const { member, guildDocument, level } of levelUps) {
+                await members.awardLevelUp(member, guildDocument, level).catch(Logger.error);
             }
         } catch (e) {
             Logger.error(e);

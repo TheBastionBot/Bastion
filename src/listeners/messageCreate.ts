@@ -74,16 +74,14 @@ class MessageCreateListener extends Listener<"messageCreate"> {
         const computedLevel: number = gamification.computeLevel(experience, guildDocument.gamificationMultiplier);
 
         // update level
-        if (computedLevel !== level) {
-            const leveledUp = computedLevel > level;
-
+        if (computedLevel > level) {
+            await members.awardLevelUp(member, guildDocument, computedLevel, message);
+        } else if (computedLevel < level) {
             await MemberModel.updateOne({ user: message.author.id, guild: message.guildId }, {
                 $set: { level: computedLevel },
-                ...(leveledUp ? { $inc: { balance: computedLevel * gamification.DEFAUL_CURRENCY_REWARD_MULTIPLIER } } : {}),
             });
 
-            if (leveledUp) members.handleLevelUp(member, guildDocument, computedLevel, message);
-            else members.assignLevelRoles(member, computedLevel).catch(Logger.error);
+            members.assignLevelRoles(member, computedLevel).catch(Logger.error);
         }
     };
 

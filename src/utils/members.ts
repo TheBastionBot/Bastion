@@ -8,6 +8,7 @@ import { Client, Logger } from "@bastion/tesseract";
 import GuildModel, { Guild as GuildDocument } from "../models/Guild.js";
 import MemberModel from "../models/Member.js";
 import RoleModel from "../models/Role.js";
+import * as gamification from "./gamification.js";
 import * as numbers from "./numbers.js";
 
 /**
@@ -159,4 +160,27 @@ export const handleLevelUp = (member: GuildMember, guildDocument: GuildDocument,
     } else if (fallback) {
         fallback.reply(message).catch(Logger.ignore);
     }
+};
+
+/**
+ * Raises a member to the specified level and pays the level's reward.
+ * The level up is announced only when this call was the one to raise it.
+ * @param member The guild member who leveled up.
+ * @param guildDocument The guild's settings document.
+ * @param level The member's new level.
+ * @param fallback An optional message to reply to when no gamification
+ * channel is configured.
+ */
+export const awardLevelUp = async (member: GuildMember, guildDocument: GuildDocument, level: number, fallback?: Message): Promise<void> => {
+    const { modifiedCount } = await MemberModel.updateOne({
+        user: member.id,
+        guild: member.guild.id,
+        // stops concurrent writers paying the same level twice
+        level: { $not: { $gte: level } },
+    }, {
+        $set: { level },
+        $inc: { balance: level * gamification.DEFAUL_CURRENCY_REWARD_MULTIPLIER },
+    });
+
+    if (modifiedCount) handleLevelUp(member, guildDocument, level, fallback);
 };
