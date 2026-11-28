@@ -32,11 +32,11 @@
         "@types/gamedig": "^5.0.3",
         "@types/http-errors": "^2.0.5",
         "@types/jsdom": "^28.0.3",
-        "@types/node": "^24.13.3",
+        "@types/node": "^24.19.4",
         "@vitest/coverage-v8": "^4.1.11",
-        "eslint": "^10.7.0",
+        "eslint": "^10.16.0",
         "typescript": "^6.0.3",
-        "typescript-eslint": "^8.65.0",
+        "typescript-eslint": "^8.74.0",
         "vitest": "^4.1.11"
     },
     "dependencies": {
@@ -53,16 +53,16 @@
         "gamedig": "^5.3.3",
         "jsdom": "^29.1.1",
         "libsodium-wrappers": "^0.8.4",
-        "mathjs": "^15.2.0",
+        "mathjs": "^15.3.0",
         "openai": "^6.48.0",
         "r6api.js": "^4.4.1",
-        "undici": "^8.10.2",
+        "undici": "^8.13.1",
         "ytpl": "^2.3.0"
     },
     "optionalDependencies": {
-        "bufferutil": "^4.1.0",
+        "bufferutil": "^4.2.0",
         "erlpack": "github:discord/erlpack",
-        "utf-8-validate": "^6.0.6",
+        "utf-8-validate": "^6.1.0",
         "zlib-sync": "^0.1.10"
     }
 }
