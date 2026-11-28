@@ -9,6 +9,7 @@ import { Apod, APOD_URL, parseApod } from "../../utils/apod.js";
 import memcache from "../../utils/memcache.js";
 import * as requests from "../../utils/requests.js";
 import sanitizeMessage from "../../utils/sanitizeMessage.js";
+import { withSubtext } from "../../utils/strings.js";
 
 const APOD_CACHE_KEY = "apod";
 
@@ -51,7 +52,13 @@ class APODCommand extends Command {
             memcache.set(APOD_CACHE_KEY, apod, 60);
         }
 
-        return await interaction.editReply(sanitizeMessage(`[${ apod.title }](${ apod.media }) — ${ apod.explanation }`));
+        // <> keeps the article from adding its own embed below the picture's
+        const footer = [ sanitizeMessage(apod.credits.join(" · "), 500), `[APOD](<${ apod.link }>)` ].filter(Boolean).join(" · ");
+
+        // truncate only the explanation, so a long one can't cut off the credit
+        const limit = 2000 - withSubtext("", footer).length;
+
+        return await interaction.editReply(withSubtext(sanitizeMessage(`[${ apod.title }](${ apod.media }) — ${ apod.explanation }`, limit), footer));
     }
 }
 

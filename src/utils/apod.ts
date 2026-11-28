@@ -14,6 +14,8 @@ export interface Apod {
     title: string;
     explanation: string;
     media: string;
+    credits: string[];
+    link: string;
 }
 
 // 22766 is science.nasa.gov's "APOD" category; the newest post in it is today's picture
@@ -45,5 +47,11 @@ export const parseApod = (posts: unknown): Apod | null => {
         .replace(/^https:\/\/(?:www\.)?youtube(?:-nocookie)?\.com\/embed\/([\w-]+).*$/, "https://youtu.be/$1");
     if (!media) return null;
 
-    return { title, explanation, media };
+    const credits = [ ...page.querySelectorAll(".media-detail-hero__meta-table tr") ]
+        .map(row => [ textOf(row.querySelector("th"))?.replace(/:$/, ""), textOf(row.querySelector("td")) ])
+        .filter(([ label, value ]) => /credit/i.test(label) && value)
+        // a credit that names itself ("Image Credit: …") is more specific than the row's "Credit"
+        .map(([ label, value ]) => /^[^:]{0,40}credit[^:]*:/i.test(value) ? value : `${ label }: ${ value }`);
+
+    return { title, explanation, media, credits, link: post.link };
 };
