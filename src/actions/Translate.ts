@@ -3,7 +3,7 @@
  * @copyright 2024
  */
 import { ApplicationCommandType, MessageContextMenuCommandInteraction, MessageFlags } from "discord.js";
-import { Command } from "@bastion/tesseract";
+import { Command, Logger } from "@bastion/tesseract";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import translate = require("@iamtraction/google-translate");
 
@@ -17,15 +17,27 @@ class TranslateCommand extends Command {
     }
 
     public async exec(interaction: MessageContextMenuCommandInteraction<"cached">): Promise<unknown> {
-        if (!interaction.targetMessage.content) return;
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+        if (!interaction.targetMessage.content) {
+            return await interaction.editReply({
+                content: "This message has no text to translate.",
+            });
+        }
 
         // fetch the translation
-        const response = await translate(interaction.targetMessage.content, { to: "en" });
+        const response = await translate(interaction.targetMessage.content, { to: "en" }).catch(Logger.error);
 
-        return await interaction.reply({
-            content: `${ response.text }
--# Translated from ${ response.from.language.iso?.toUpperCase() } to English`,
-            flags: [ MessageFlags.Ephemeral ],
+        if (!response) {
+            return await interaction.editReply({
+                content: "I couldn't translate this message. Try again in a bit.",
+            });
+        }
+
+        const footer = `\n-# Translated from ${ response.from.language.iso?.toUpperCase() } to English`;
+
+        return await interaction.editReply({
+            content: `${ response.text.slice(0, 2000 - footer.length) }${ footer }`,
         });
     }
 }
