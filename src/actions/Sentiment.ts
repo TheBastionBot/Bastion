@@ -2,8 +2,8 @@
  * @author TRACTION (iamtraction)
  * @copyright 2024
  */
-import { ApplicationCommandType, MessageContextMenuCommandInteraction } from "discord.js";
-import { Client, Command } from "@bastion/tesseract";
+import { ApplicationCommandType, MessageContextMenuCommandInteraction, MessageFlags } from "discord.js";
+import { Client, Command, Logger } from "@bastion/tesseract";
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 import { GoogleGenerativeAI } from "@google/generative-ai";
@@ -21,8 +21,22 @@ class SentimentCommand extends Command {
     }
 
     public async exec(interaction: MessageContextMenuCommandInteraction<"cached">): Promise<unknown> {
-        if (!interaction.targetMessage.content) return;
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
+        if (!interaction.targetMessage.content) {
+            return await interaction.editReply({
+                content: "This message has no text to analyze.",
+            });
+        }
+
+        const sentiment = await this.analyze(interaction).catch(Logger.error);
+
+        return await interaction.editReply({
+            content: sentiment ? sentiment.slice(0, 2000) : "I couldn't analyze this message. Try again in a bit.",
+        });
+    }
+
+    private async analyze(interaction: MessageContextMenuCommandInteraction<"cached">): Promise<string> {
         const systemPrompt = "You are a helpful and informative AI assistant. You will analyze the given text and provide an assessment of its sentiment. Consider the overall tone, specific words and phrases used, and any contextual clues. Your response should be short, concise, objective, and informative.";
         const sentimentPrompt = `Please analyze the following text and provide a assessment of its sentiment: ${ interaction.targetMessage.content }`;
 
@@ -49,10 +63,7 @@ class SentimentCommand extends Command {
                 user: interaction.member.id,
             });
 
-            return await interaction.reply({
-                content: response.choices[0].message.content,
-                ephemeral: true,
-            });
+            return response.choices[0].message.content ?? "";
         }
 
         // use Gemini if Gemini API key is present
@@ -68,10 +79,7 @@ class SentimentCommand extends Command {
 
             const result = await geminiModel.generateContent(sentimentPrompt);
 
-            return await interaction.reply({
-                content: result.response.text(),
-                ephemeral: true,
-            });
+            return result.response.text();
         }
 
         // use Claude if Anthropic API key is present
@@ -100,11 +108,10 @@ class SentimentCommand extends Command {
                 },
             });
 
-            return await interaction.reply({
-                content: result.content[0].type === "text" && result.content[0].text,
-                ephemeral: true,
-            });
+            return result.content[0]?.type === "text" ? result.content[0].text : "";
         }
+
+        return "You haven't set up any AI provider yet. Set an API key for OpenAI, Gemini or Anthropic, or the base URL of a self hosted, OpenAI compatible API, such as Ollama.";
     }
 }
 
