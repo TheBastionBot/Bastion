@@ -5,6 +5,7 @@
 import { APIUser, ButtonStyle, ComponentType, makeURLSearchParams, Message, Routes, Snowflake, userMention } from "discord.js";
 import { Client } from "@bastion/tesseract";
 
+import * as arrays from "./arrays.js";
 import MessageComponents from "./components.js";
 import { COLORS } from "./constants.js";
 
@@ -16,13 +17,19 @@ export const MAX_GIVEAWAY_WINNERS = 40;
 const ENDED = "GIVEAWAY ENDED";
 const PAGE_SIZE = 100;
 
+// bounds the member requests of a draw whose entrants have mostly left
+const MAX_CANDIDATES = 1_000;
+const MEMBERS_PER_REQUEST = 100;
+// the default keeps a draw waiting for two minutes
+const MEMBERS_TIMEOUT = 15e3;
+
 const drawing = new Set<Snowflake>();
 
 export const hasGiveawayEnded = (message: Message): boolean => message.embeds[0]?.author?.name === ENDED;
 
 // paged over rest, as the reaction's user manager would cache every entrant
-const pickWinners = async (message: Message, count: number): Promise<Snowflake[]> => {
-    const winners: Snowflake[] = [];
+const sampleEntrants = async (message: Message): Promise<Snowflake[]> => {
+    const sample: Snowflake[] = [];
     let entrants = 0;
     let after: Snowflake;
 
@@ -36,21 +43,40 @@ const pickWinners = async (message: Message, count: number): Promise<Snowflake[]
             if (user.bot) continue;
 
             // reservoir sampling
-            if (winners.length < count) {
-                winners.push(user.id);
+            if (sample.length < MAX_CANDIDATES) {
+                sample.push(user.id);
             } else {
                 const slot = Math.floor(Math.random() * (entrants + 1));
-                if (slot < count) winners[slot] = user.id;
+                if (slot < MAX_CANDIDATES) sample[slot] = user.id;
             }
 
             entrants++;
         }
 
         // a short page isn't promised to be the last
-        if (!users.length) return winners;
+        if (!users.length) return sample;
 
         after = users[users.length - 1].id;
     }
+};
+
+const pickWinners = async (message: Message<true>, count: number): Promise<Snowflake[]> => {
+    // oversampled, as the entrants who've left the server can't win
+    const candidates = await sampleEntrants(message);
+    const winners: Snowflake[] = [];
+
+    // the sample isn't in a random order
+    arrays.shuffle(candidates);
+
+    for (const batch of arrays.chunks(candidates, MEMBERS_PER_REQUEST)) {
+        const members = await message.guild.members.fetch({ user: batch, time: MEMBERS_TIMEOUT });
+
+        winners.push(...batch.filter(id => members.has(id)));
+
+        if (winners.length >= count) break;
+    }
+
+    return winners.slice(0, count);
 };
 
 /**
@@ -59,7 +85,7 @@ const pickWinners = async (message: Message, count: number): Promise<Snowflake[]
  * @param locale The locale to announce the result in.
  * @returns Whether the result was announced. `false` means the message was left untouched.
  */
-export const drawGiveaway = async (message: Message, locale: string): Promise<boolean> => {
+export const drawGiveaway = async (message: Message<true>, locale: string): Promise<boolean> => {
     const giveawayEmbed = message.embeds[0];
 
     if (!giveawayEmbed || drawing.has(message.id)) return false;
