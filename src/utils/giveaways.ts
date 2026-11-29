@@ -10,6 +10,9 @@ import { COLORS } from "./constants.js";
 
 export const GIVEAWAY_REACTION = "🎉";
 
+/** As many mentions as certainly fit in an embed field. */
+export const MAX_GIVEAWAY_WINNERS = 40;
+
 const PAGE_SIZE = 100;
 
 // paged over rest, as the reaction's user manager would cache every entrant
@@ -56,7 +59,7 @@ export const drawGiveaway = async (message: Message, locale: string): Promise<bo
 
     if (!giveawayEmbed) return false;
 
-    const winnerCount = parseInt(giveawayEmbed.footer?.text.match(/^(\d+) /)?.[1]) || 1;
+    const winnerCount = Math.min(parseInt(giveawayEmbed.footer?.text.match(/^(\d+) /)?.[1]) || 1, MAX_GIVEAWAY_WINNERS);
 
     const winners = await pickWinners(message, winnerCount);
 
