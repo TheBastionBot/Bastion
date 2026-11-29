@@ -21,10 +21,13 @@ class MessageReactionAddListener extends Listener<"messageReactionAdd"> {
         // check whether the message has the minimum reaction count
         if (reaction.count < 2) return;
 
+        const key = `starboard:${ reaction.message.id }`;
+
         // check whether the message is already in the starboard
-        if (memcache.get(`starboard:${ reaction.message.id }`)) return;
+        if (memcache.get(key)) return;
 
         const guildDocument = await GuildModel.findById(reaction.message.guildId);
+        if (!guildDocument) return;
 
         // check whether the message has required number of reactions
         if (reaction.count < guildDocument.starboardThreshold) return;
@@ -48,6 +51,12 @@ class MessageReactionAddListener extends Listener<"messageReactionAdd"> {
         // check whether the message has any content
         if (!reaction.message.content && !imageAttachment) return;
 
+        // another reaction may have posted it during the awaits above
+        if (memcache.get(key)) return;
+
+        // remember this message for 3 days so it isn't reposted to the starboard
+        memcache.set(key, true, 3 * 24 * 60);
+
         // post the message in the starboard
         await starboardChannel.send({
             embeds: [
@@ -67,10 +76,10 @@ class MessageReactionAddListener extends Listener<"messageReactionAdd"> {
                     },
                 },
             ],
+        }).catch(e => {
+            memcache.delete(key);
+            throw e;
         });
-
-        // remember this message for 3 days so it isn't reposted to the starboard
-        memcache.set(`starboard:${ reaction.message.id }`, true, 3 * 24 * 60);
     }
 }
 

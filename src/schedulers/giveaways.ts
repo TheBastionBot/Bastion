@@ -2,12 +2,14 @@
  * @author TRACTION (iamtraction)
  * @copyright 2022
  */
-import { ButtonStyle, ComponentType, DiscordAPIError, RESTJSONErrorCodes, Snowflake, User } from "discord.js";
-import { Client, Logger, Scheduler } from "@bastion/tesseract";
+import { DiscordAPIError, RESTJSONErrorCodes } from "discord.js";
+import { Logger, Scheduler } from "@bastion/tesseract";
 
-import GiveawayModel from "../models/Giveaway.js";
-import MessageComponents from "../utils/components.js";
-import { COLORS } from "../utils/constants.js";
+import GiveawayModel, { Giveaway } from "../models/Giveaway.js";
+import * as arrays from "../utils/arrays.js";
+import { drawGiveaway, hasGiveawayEnded, withGiveawayLock } from "../utils/giveaways.js";
+
+const CONCURRENCY = 8;
 
 class GiveawayScheduler extends Scheduler {
     constructor() {
@@ -30,97 +32,53 @@ class GiveawayScheduler extends Scheduler {
                 },
             });
 
-            const completed: Snowflake[] = [];
-
-            for (const giveawayDocument of giveawayDocuments) {
-                // identify the guild for the giveaway
-                const guild = this.client.guilds.cache.get(giveawayDocument.guild);
-
-                if (!guild) continue;
-
-                // identify the channel for the giveaway
-                const channel = await guild.channels.fetch(giveawayDocument.channel).catch((e: Error) => e);
-
-                // check whether the giveaway's channel is actually gone
-                if (channel instanceof Error) {
-                    if (channel instanceof DiscordAPIError && channel.code === RESTJSONErrorCodes.UnknownChannel) completed.push(giveawayDocument._id);
-                    continue;
-                }
-
-                if (!channel?.isTextBased()) continue;
-
-                // identify the giveaway message
-                const giveawayMessage = await channel.messages.fetch(giveawayDocument._id).catch((e: Error) => e);
-
-                // check whether the giveaway message is actually gone
-                if (giveawayMessage instanceof Error) {
-                    if (giveawayMessage instanceof DiscordAPIError && giveawayMessage.code === RESTJSONErrorCodes.UnknownMessage) completed.push(giveawayDocument._id);
-                    continue;
-                }
-
-                // find giveaway winners
-                const winnerDetails = giveawayMessage.embeds[0].footer.text.match(/^(\d+) .+/i);
-                const winnerCount = parseInt(winnerDetails?.[1]) || 1;
-                let winners: User[] = [];
-
-                if (giveawayMessage.reactions.cache.has("🎉")) {
-                    // identify giveaway participants
-                    await giveawayMessage.reactions.cache.get("🎉").users.fetch().catch(Logger.ignore);
-
-                    // get random participants
-                    winners = giveawayMessage.reactions.cache.get("🎉").users.cache.filter(u => !u.bot).random(winnerCount);
-                }
-
-                // announce the result
-                await giveawayMessage.edit({
-                    embeds: [
-                        {
-                            color: winners.length ? COLORS.SECONDARY : COLORS.RED,
-                            author: {
-                                name: "GIVEAWAY ENDED",
-                            },
-                            title: giveawayMessage.embeds[0].title,
-                            description: (this.client as Client).locales.getText(guild.preferredLocale, winners.length ? "giveawayWinners" : "giveawayNoWinners"),
-                            fields: winners.length ? [
-                                {
-                                    name: "Congratulations",
-                                    value: winners.join(" "),
-                                },
-                            ] : [],
-                            footer: {
-                                text: winners.length ? `${ winnerCount } Winners` : "",
-                            },
-                            timestamp: new Date().toISOString(),
-                        },
-                    ],
-                    components: winners.length ? [
-                        {
-                            type: ComponentType.ActionRow,
-                            components: [
-                                {
-                                    type: ComponentType.Button,
-                                    label: "Reroll Giveaway",
-                                    style: ButtonStyle.Secondary,
-                                    customId: MessageComponents.GiveawayEndButton,
-                                },
-                            ],
-                        },
-                    ] : [],
-                }).then(() => {
-                    // mark this giveaway as complete
-                    completed.push(giveawayMessage.id);
-                }).catch(Logger.error);
-            }
-
-            // remove the completed giveaways
-            if (completed.length) {
-                await GiveawayModel.deleteMany({
-                    _id: { $in: completed },
-                }).catch(Logger.error);
+            for (const batch of arrays.chunks(giveawayDocuments, CONCURRENCY)) {
+                await Promise.all(batch.map(async giveawayDocument => {
+                    try {
+                        // locked before the message is fetched, so it can't go stale before the draw
+                        if (await withGiveawayLock(giveawayDocument._id, () => this.end(giveawayDocument))) {
+                            // removed as soon as it's over, so a later failure can't get it drawn again
+                            await GiveawayModel.deleteOne({ _id: giveawayDocument._id });
+                        }
+                    } catch (e) {
+                        Logger.error(e);
+                    }
+                }));
             }
         } catch (e) {
             Logger.error(e);
         }
+    }
+
+    /** Resolves to whether the giveaway is over, and not to be retried. */
+    private async end(giveawayDocument: Giveaway): Promise<boolean> {
+        // identify the guild for the giveaway
+        const guild = this.client.guilds.cache.get(giveawayDocument.guild);
+
+        if (!guild) return false;
+
+        // identify the channel for the giveaway
+        const channel = await guild.channels.fetch(giveawayDocument.channel).catch((e: Error) => e);
+
+        // check whether the giveaway's channel is actually gone
+        if (channel instanceof Error) {
+            return channel instanceof DiscordAPIError && channel.code === RESTJSONErrorCodes.UnknownChannel;
+        }
+
+        if (!channel?.isTextBased()) return false;
+
+        // identify the giveaway message
+        const giveawayMessage = await channel.messages.fetch(giveawayDocument._id).catch((e: Error) => e);
+
+        // check whether the giveaway message is actually gone
+        if (giveawayMessage instanceof Error) {
+            return giveawayMessage instanceof DiscordAPIError && giveawayMessage.code === RESTJSONErrorCodes.UnknownMessage;
+        }
+
+        // suppressed, so there's nothing to announce in, or drawn while this sweep was getting here
+        if (!giveawayMessage.embeds.length || hasGiveawayEnded(giveawayMessage)) return true;
+
+        return drawGiveaway(giveawayMessage, guild.preferredLocale);
     }
 }
 

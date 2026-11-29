@@ -46,6 +46,9 @@ class MessageCreateListener extends Listener<"messageCreate"> {
         // check whether the member had recently gained XP
         if (memcache.get(key)) return;
 
+        // set the XP cooldown for the member
+        memcache.set(key, true, 30 / 60); // 30 seconds
+
         // find member document or create a new one
         const memberDocument = await MemberModel.findOneAndUpdate(
             { user: message.author.id, guild: message.guildId },
@@ -71,20 +74,15 @@ class MessageCreateListener extends Listener<"messageCreate"> {
         const computedLevel: number = gamification.computeLevel(experience, guildDocument.gamificationMultiplier);
 
         // update level
-        if (computedLevel !== level) {
-            const leveledUp = computedLevel > level;
-
+        if (computedLevel > level) {
+            await members.awardLevelUp(member, guildDocument, computedLevel, message);
+        } else if (computedLevel < level) {
             await MemberModel.updateOne({ user: message.author.id, guild: message.guildId }, {
                 $set: { level: computedLevel },
-                ...(leveledUp ? { $inc: { balance: computedLevel * gamification.DEFAUL_CURRENCY_REWARD_MULTIPLIER } } : {}),
             });
 
-            if (leveledUp) members.handleLevelUp(member, guildDocument, computedLevel, message);
-            else members.assignLevelRoles(member, computedLevel).catch(Logger.error);
+            members.assignLevelRoles(member, computedLevel).catch(Logger.error);
         }
-
-        // set the XP cooldown for the member
-        memcache.set(key, true, 30 / 60); // 30 seconds
     };
 
     handleTriggers = async (message: Message<true>): Promise<unknown> => {
@@ -162,6 +160,9 @@ class MessageCreateListener extends Listener<"messageCreate"> {
         // check whether the member had recently given karma
         if (memcache.get(key)) return;
 
+        // set the cooldown
+        memcache.set(key, true, 15);
+
         await MemberModel.updateOne({
             user: recipients.firstKey(),
             guild: message.guildId,
@@ -170,9 +171,6 @@ class MessageCreateListener extends Listener<"messageCreate"> {
                 karma: 1,
             },
         }, { upsert: true });
-
-        // set the cooldown
-        memcache.set(key, true, 15);
     };
 
     handleAutoThreads = async (message: Message<true>, guildDocument: GuildDocument): Promise<void> => {

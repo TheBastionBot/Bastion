@@ -8,6 +8,7 @@ import { Client, Command, Logger } from "@bastion/tesseract";
 import GiveawayModel from "../models/Giveaway.js";
 import MessageComponents from "../utils/components.js";
 import { COLORS, isPublicBastion } from "../utils/constants.js";
+import { GIVEAWAY_REACTION, MAX_GIVEAWAY_WINNERS } from "../utils/giveaways.js";
 import { checkFeature, Feature, getPremiumTier, premiumFeatureUpsell, premiumLimitUpsell } from "../utils/premium.js";
 
 class GiveawayCommand extends Command {
@@ -35,7 +36,7 @@ class GiveawayCommand extends Command {
                     name: "winners",
                     description: "The number of winners for the giveaway.",
                     min_value: 1,
-                    max_value: Number.MAX_SAFE_INTEGER,
+                    max_value: MAX_GIVEAWAY_WINNERS,
                 },
                 {
                     type: ApplicationCommandOptionType.Integer,
@@ -48,7 +49,7 @@ class GiveawayCommand extends Command {
             userPermissions: [ PermissionFlagsBits.ManageGuild ],
         });
 
-        this.reaction = "🎉";
+        this.reaction = GIVEAWAY_REACTION;
     }
 
     public async exec(interaction: ChatInputCommandInteraction<"cached">): Promise<unknown> {
