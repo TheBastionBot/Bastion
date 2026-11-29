@@ -7,7 +7,7 @@ import { Client, Logger, MessageComponent } from "@bastion/tesseract";
 
 import GiveawayModel from "../models/Giveaway.js";
 import MessageComponents from "../utils/components.js";
-import { drawGiveaway } from "../utils/giveaways.js";
+import { drawGiveaway, hasGiveawayEnded, withGiveawayLock } from "../utils/giveaways.js";
 
 class GiveawayEndButton extends MessageComponent {
     constructor() {
@@ -22,7 +22,12 @@ class GiveawayEndButton extends MessageComponent {
         // the draw can outlast the interaction's response window
         await interaction.deferUpdate();
 
-        const drawn = await drawGiveaway(interaction.message, interaction.guildLocale).catch((e: Error) => {
+        const drawn = await withGiveawayLock(interaction.message.id, async () => {
+            // an end, unlike a reroll, mustn't draw a giveaway that has ended since the click
+            if (!hasGiveawayEnded(interaction.message) && hasGiveawayEnded(await interaction.message.fetch())) return true;
+
+            return drawGiveaway(interaction.message, interaction.guildLocale);
+        }).catch((e: Error) => {
             Logger.error(e);
             return false;
         });
