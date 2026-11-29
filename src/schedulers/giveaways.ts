@@ -2,12 +2,11 @@
  * @author TRACTION (iamtraction)
  * @copyright 2022
  */
-import { ButtonStyle, ComponentType, DiscordAPIError, RESTJSONErrorCodes, User } from "discord.js";
-import { Client, Logger, Scheduler } from "@bastion/tesseract";
+import { DiscordAPIError, RESTJSONErrorCodes } from "discord.js";
+import { Logger, Scheduler } from "@bastion/tesseract";
 
 import GiveawayModel, { Giveaway } from "../models/Giveaway.js";
-import MessageComponents from "../utils/components.js";
-import { COLORS } from "../utils/constants.js";
+import { drawGiveaway } from "../utils/giveaways.js";
 
 class GiveawayScheduler extends Scheduler {
     constructor() {
@@ -70,62 +69,10 @@ class GiveawayScheduler extends Scheduler {
             return giveawayMessage instanceof DiscordAPIError && giveawayMessage.code === RESTJSONErrorCodes.UnknownMessage;
         }
 
-        const giveawayEmbed = giveawayMessage.embeds[0];
-
         // suppressed, so there's nothing to announce in
-        if (!giveawayEmbed) return true;
+        if (!giveawayMessage.embeds.length) return true;
 
-        // find giveaway winners
-        const winnerDetails = giveawayEmbed.footer?.text.match(/^(\d+) .+/i);
-        const winnerCount = parseInt(winnerDetails?.[1]) || 1;
-        let winners: User[] = [];
-
-        if (giveawayMessage.reactions.cache.has("🎉")) {
-            // identify giveaway participants
-            await giveawayMessage.reactions.cache.get("🎉").users.fetch().catch(Logger.ignore);
-
-            // get random participants
-            winners = giveawayMessage.reactions.cache.get("🎉").users.cache.filter(u => !u.bot).random(winnerCount);
-        }
-
-        // announce the result
-        await giveawayMessage.edit({
-            embeds: [
-                {
-                    color: winners.length ? COLORS.SECONDARY : COLORS.RED,
-                    author: {
-                        name: "GIVEAWAY ENDED",
-                    },
-                    title: giveawayEmbed.title,
-                    description: (this.client as Client).locales.getText(guild.preferredLocale, winners.length ? "giveawayWinners" : "giveawayNoWinners"),
-                    fields: winners.length ? [
-                        {
-                            name: "Congratulations",
-                            value: winners.join(" "),
-                        },
-                    ] : [],
-                    footer: {
-                        text: winners.length ? `${ winnerCount } Winners` : "",
-                    },
-                    timestamp: new Date().toISOString(),
-                },
-            ],
-            components: winners.length ? [
-                {
-                    type: ComponentType.ActionRow,
-                    components: [
-                        {
-                            type: ComponentType.Button,
-                            label: "Reroll Giveaway",
-                            style: ButtonStyle.Secondary,
-                            customId: MessageComponents.GiveawayEndButton,
-                        },
-                    ],
-                },
-            ] : [],
-        });
-
-        return true;
+        return drawGiveaway(giveawayMessage, guild.preferredLocale);
     }
 }
 
