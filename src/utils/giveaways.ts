@@ -13,7 +13,12 @@ export const GIVEAWAY_REACTION = "🎉";
 /** As many mentions as certainly fit in an embed field. */
 export const MAX_GIVEAWAY_WINNERS = 40;
 
+const ENDED = "GIVEAWAY ENDED";
 const PAGE_SIZE = 100;
+
+const drawing = new Set<Snowflake>();
+
+export const hasGiveawayEnded = (message: Message): boolean => message.embeds[0]?.author?.name === ENDED;
 
 // paged over rest, as the reaction's user manager would cache every entrant
 const pickWinners = async (message: Message, count: number): Promise<Snowflake[]> => {
@@ -57,47 +62,52 @@ const pickWinners = async (message: Message, count: number): Promise<Snowflake[]
 export const drawGiveaway = async (message: Message, locale: string): Promise<boolean> => {
     const giveawayEmbed = message.embeds[0];
 
-    if (!giveawayEmbed) return false;
+    if (!giveawayEmbed || drawing.has(message.id)) return false;
+    drawing.add(message.id);
 
-    const winnerCount = Math.min(parseInt(giveawayEmbed.footer?.text.match(/^(\d+) /)?.[1]) || 1, MAX_GIVEAWAY_WINNERS);
+    try {
+        const winnerCount = Math.min(parseInt(giveawayEmbed.footer?.text.match(/^(\d+) /)?.[1]) || 1, MAX_GIVEAWAY_WINNERS);
 
-    const winners = await pickWinners(message, winnerCount);
+        const winners = await pickWinners(message, winnerCount);
 
-    await message.edit({
-        embeds: [
-            {
-                color: winners.length ? COLORS.SECONDARY : COLORS.RED,
-                author: {
-                    name: "GIVEAWAY ENDED",
-                },
-                title: giveawayEmbed.title,
-                description: (message.client as Client).locales.getText(locale, winners.length ? "giveawayWinners" : "giveawayNoWinners"),
-                fields: winners.length ? [
-                    {
-                        name: "Congratulations",
-                        value: winners.map(userMention).join(" "),
+        await message.edit({
+            embeds: [
+                {
+                    color: winners.length ? COLORS.SECONDARY : COLORS.RED,
+                    author: {
+                        name: ENDED,
                     },
-                ] : [],
-                footer: {
-                    text: winners.length ? `${ winnerCount } Winners` : "",
-                },
-                timestamp: new Date().toISOString(),
-            },
-        ],
-        components: winners.length ? [
-            {
-                type: ComponentType.ActionRow,
-                components: [
-                    {
-                        type: ComponentType.Button,
-                        label: "Reroll Giveaway",
-                        style: ButtonStyle.Secondary,
-                        customId: MessageComponents.GiveawayEndButton,
+                    title: giveawayEmbed.title,
+                    description: (message.client as Client).locales.getText(locale, winners.length ? "giveawayWinners" : "giveawayNoWinners"),
+                    fields: winners.length ? [
+                        {
+                            name: "Congratulations",
+                            value: winners.map(userMention).join(" "),
+                        },
+                    ] : [],
+                    footer: {
+                        text: winners.length ? `${ winnerCount } Winners` : "",
                     },
-                ],
-            },
-        ] : [],
-    });
+                    timestamp: new Date().toISOString(),
+                },
+            ],
+            components: winners.length ? [
+                {
+                    type: ComponentType.ActionRow,
+                    components: [
+                        {
+                            type: ComponentType.Button,
+                            label: "Reroll Giveaway",
+                            style: ButtonStyle.Secondary,
+                            customId: MessageComponents.GiveawayEndButton,
+                        },
+                    ],
+                },
+            ] : [],
+        });
 
-    return true;
+        return true;
+    } finally {
+        drawing.delete(message.id);
+    }
 };

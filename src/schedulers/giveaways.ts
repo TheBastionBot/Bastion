@@ -6,7 +6,7 @@ import { DiscordAPIError, RESTJSONErrorCodes } from "discord.js";
 import { Logger, Scheduler } from "@bastion/tesseract";
 
 import GiveawayModel, { Giveaway } from "../models/Giveaway.js";
-import { drawGiveaway } from "../utils/giveaways.js";
+import { drawGiveaway, hasGiveawayEnded } from "../utils/giveaways.js";
 
 class GiveawayScheduler extends Scheduler {
     constructor() {
@@ -69,8 +69,8 @@ class GiveawayScheduler extends Scheduler {
             return giveawayMessage instanceof DiscordAPIError && giveawayMessage.code === RESTJSONErrorCodes.UnknownMessage;
         }
 
-        // suppressed, so there's nothing to announce in
-        if (!giveawayMessage.embeds.length) return true;
+        // suppressed, so there's nothing to announce in, or drawn while this sweep was getting here
+        if (!giveawayMessage.embeds.length || hasGiveawayEnded(giveawayMessage)) return true;
 
         return drawGiveaway(giveawayMessage, guild.preferredLocale);
     }
