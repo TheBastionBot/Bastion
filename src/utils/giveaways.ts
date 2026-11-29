@@ -2,13 +2,48 @@
  * @author TRACTION (iamtraction)
  * @copyright 2022
  */
-import { ButtonStyle, ComponentType, Message, User } from "discord.js";
-import { Client, Logger } from "@bastion/tesseract";
+import { APIUser, ButtonStyle, ComponentType, makeURLSearchParams, Message, Routes, Snowflake, userMention } from "discord.js";
+import { Client } from "@bastion/tesseract";
 
 import MessageComponents from "./components.js";
 import { COLORS } from "./constants.js";
 
 export const GIVEAWAY_REACTION = "🎉";
+
+const PAGE_SIZE = 100;
+
+// paged over rest, as the reaction's user manager would cache every entrant
+const pickWinners = async (message: Message, count: number): Promise<Snowflake[]> => {
+    const winners: Snowflake[] = [];
+    let entrants = 0;
+    let after: Snowflake;
+
+    for (;;) {
+        const users = await message.client.rest.get(
+            Routes.channelMessageReaction(message.channelId, message.id, encodeURIComponent(GIVEAWAY_REACTION)),
+            { query: makeURLSearchParams({ limit: PAGE_SIZE, after }) },
+        ) as APIUser[];
+
+        for (const user of users) {
+            if (user.bot) continue;
+
+            // reservoir sampling
+            if (winners.length < count) {
+                winners.push(user.id);
+            } else {
+                const slot = Math.floor(Math.random() * (entrants + 1));
+                if (slot < count) winners[slot] = user.id;
+            }
+
+            entrants++;
+        }
+
+        // a short page isn't promised to be the last
+        if (!users.length) return winners;
+
+        after = users[users.length - 1].id;
+    }
+};
 
 /**
  * Draws the winners of a giveaway and announces them in its message.
@@ -22,15 +57,8 @@ export const drawGiveaway = async (message: Message, locale: string): Promise<bo
     if (!giveawayEmbed) return false;
 
     const winnerCount = parseInt(giveawayEmbed.footer?.text.match(/^(\d+) /)?.[1]) || 1;
-    let winners: User[] = [];
 
-    const reaction = message.reactions.cache.get(GIVEAWAY_REACTION);
-
-    if (reaction) {
-        await reaction.users.fetch().catch(Logger.ignore);
-
-        winners = reaction.users.cache.filter(u => !u.bot).random(winnerCount);
-    }
+    const winners = await pickWinners(message, winnerCount);
 
     await message.edit({
         embeds: [
@@ -44,7 +72,7 @@ export const drawGiveaway = async (message: Message, locale: string): Promise<bo
                 fields: winners.length ? [
                     {
                         name: "Congratulations",
-                        value: winners.join(" "),
+                        value: winners.map(userMention).join(" "),
                     },
                 ] : [],
                 footer: {

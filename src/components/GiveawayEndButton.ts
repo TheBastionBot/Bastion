@@ -19,9 +19,6 @@ class GiveawayEndButton extends MessageComponent {
     }
 
     public async exec(interaction: ButtonInteraction<"cached">): Promise<void> {
-        // fetch message
-        await interaction.message.fetch().catch(Logger.ignore);
-
         if (await drawGiveaway(interaction.message, interaction.guildLocale)) {
             await GiveawayModel.findByIdAndDelete(interaction.message.id).catch(Logger.error);
         }
