@@ -23,9 +23,26 @@ const MEMBERS_PER_REQUEST = 100;
 // the default keeps a draw waiting for two minutes
 const MEMBERS_TIMEOUT = 15e3;
 
-const drawing = new Set<Snowflake>();
+const locked = new Set<Snowflake>();
 
 export const hasGiveawayEnded = (message: Message): boolean => message.embeds[0]?.author?.name === ENDED;
+
+/**
+ * Runs a task on a giveaway, unless another one is already running on it.
+ * @param giveaway The ID of the giveaway message.
+ * @param task The task to run.
+ * @returns What the task resolved to, or `false` when it didn't run.
+ */
+export const withGiveawayLock = async (giveaway: Snowflake, task: () => Promise<boolean>): Promise<boolean> => {
+    if (locked.has(giveaway)) return false;
+    locked.add(giveaway);
+
+    try {
+        return await task();
+    } finally {
+        locked.delete(giveaway);
+    }
+};
 
 // paged over rest, as the reaction's user manager would cache every entrant
 const sampleEntrants = async (message: Message): Promise<Snowflake[]> => {
@@ -81,6 +98,7 @@ const pickWinners = async (message: Message<true>, count: number): Promise<Snowf
 
 /**
  * Draws the winners of a giveaway and announces them in its message.
+ * Doesn't guard against a concurrent draw of the same giveaway.
  * @param message The giveaway message.
  * @param locale The locale to announce the result in.
  * @returns Whether the result was announced. `false` means the message was left untouched.
@@ -88,52 +106,47 @@ const pickWinners = async (message: Message<true>, count: number): Promise<Snowf
 export const drawGiveaway = async (message: Message<true>, locale: string): Promise<boolean> => {
     const giveawayEmbed = message.embeds[0];
 
-    if (!giveawayEmbed || drawing.has(message.id)) return false;
-    drawing.add(message.id);
+    if (!giveawayEmbed) return false;
 
-    try {
-        const winnerCount = Math.min(parseInt(giveawayEmbed.footer?.text.match(/^(\d+) /)?.[1]) || 1, MAX_GIVEAWAY_WINNERS);
+    const winnerCount = Math.min(parseInt(giveawayEmbed.footer?.text.match(/^(\d+) /)?.[1]) || 1, MAX_GIVEAWAY_WINNERS);
 
-        const winners = await pickWinners(message, winnerCount);
+    const winners = await pickWinners(message, winnerCount);
 
-        await message.edit({
-            embeds: [
-                {
-                    color: winners.length ? COLORS.SECONDARY : COLORS.RED,
-                    author: {
-                        name: ENDED,
-                    },
-                    title: giveawayEmbed.title,
-                    description: (message.client as Client).locales.getText(locale, winners.length ? "giveawayWinners" : "giveawayNoWinners"),
-                    fields: winners.length ? [
-                        {
-                            name: "Congratulations",
-                            value: winners.map(userMention).join(" "),
-                        },
-                    ] : [],
-                    footer: {
-                        text: winners.length ? `${ winnerCount } Winners` : "",
-                    },
-                    timestamp: new Date().toISOString(),
+    await message.edit({
+        embeds: [
+            {
+                color: winners.length ? COLORS.SECONDARY : COLORS.RED,
+                author: {
+                    name: ENDED,
                 },
-            ],
-            components: winners.length ? [
-                {
-                    type: ComponentType.ActionRow,
-                    components: [
-                        {
-                            type: ComponentType.Button,
-                            label: "Reroll Giveaway",
-                            style: ButtonStyle.Secondary,
-                            customId: MessageComponents.GiveawayEndButton,
-                        },
-                    ],
+                title: giveawayEmbed.title,
+                description: (message.client as Client).locales.getText(locale, winners.length ? "giveawayWinners" : "giveawayNoWinners"),
+                fields: winners.length ? [
+                    {
+                        name: "Congratulations",
+                        value: winners.map(userMention).join(" "),
+                    },
+                ] : [],
+                footer: {
+                    text: winners.length ? `${ winnerCount } Winners` : "",
                 },
-            ] : [],
-        });
+                timestamp: new Date().toISOString(),
+            },
+        ],
+        components: winners.length ? [
+            {
+                type: ComponentType.ActionRow,
+                components: [
+                    {
+                        type: ComponentType.Button,
+                        label: "Reroll Giveaway",
+                        style: ButtonStyle.Secondary,
+                        customId: MessageComponents.GiveawayEndButton,
+                    },
+                ],
+            },
+        ] : [],
+    });
 
-        return true;
-    } finally {
-        drawing.delete(message.id);
-    }
+    return true;
 };

@@ -6,7 +6,7 @@ import { DiscordAPIError, RESTJSONErrorCodes } from "discord.js";
 import { Logger, Scheduler } from "@bastion/tesseract";
 
 import GiveawayModel, { Giveaway } from "../models/Giveaway.js";
-import { drawGiveaway, hasGiveawayEnded } from "../utils/giveaways.js";
+import { drawGiveaway, hasGiveawayEnded, withGiveawayLock } from "../utils/giveaways.js";
 
 class GiveawayScheduler extends Scheduler {
     constructor() {
@@ -31,8 +31,9 @@ class GiveawayScheduler extends Scheduler {
 
             for (const giveawayDocument of giveawayDocuments) {
                 try {
-                    // removed as soon as it's over, so a later failure can't get it drawn again
-                    if (await this.end(giveawayDocument)) {
+                    // locked before the message is fetched, so it can't go stale before the draw
+                    if (await withGiveawayLock(giveawayDocument._id, () => this.end(giveawayDocument))) {
+                        // removed as soon as it's over, so a later failure can't get it drawn again
                         await GiveawayModel.deleteOne({ _id: giveawayDocument._id });
                     }
                 } catch (e) {
