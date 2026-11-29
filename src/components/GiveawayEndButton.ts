@@ -2,12 +2,12 @@
  * @author TRACTION (iamtraction)
  * @copyright 2022
  */
-import { ButtonInteraction, ButtonStyle, ComponentType, PermissionFlagsBits, User } from "discord.js";
+import { ButtonInteraction, MessageFlags, PermissionFlagsBits } from "discord.js";
 import { Client, Logger, MessageComponent } from "@bastion/tesseract";
 
 import GiveawayModel from "../models/Giveaway.js";
 import MessageComponents from "../utils/components.js";
-import { COLORS } from "../utils/constants.js";
+import { drawGiveaway } from "../utils/giveaways.js";
 
 class GiveawayEndButton extends MessageComponent {
     constructor() {
@@ -19,61 +19,23 @@ class GiveawayEndButton extends MessageComponent {
     }
 
     public async exec(interaction: ButtonInteraction<"cached">): Promise<void> {
-        // fetch message
-        await interaction.message.fetch().catch(Logger.ignore);
+        // the draw can outlast the interaction's response window
+        await interaction.deferUpdate();
 
-        // find giveaway winners
-        const winnerDetails = interaction.message.embeds[0].footer.text.match(/^(\d+) .+/i);
-        const winnerCount = parseInt(winnerDetails?.[1]) || 1;
-        let winners: User[] = [];
-
-        if (interaction.message.reactions.cache.has("🎉")) {
-            // identify giveaway participants
-            await interaction.message.reactions.cache.get("🎉").users.fetch().catch(Logger.ignore);
-
-            // get random participants
-            winners = interaction.message.reactions.cache.get("🎉").users.cache.filter(u => !u.bot).random(winnerCount);
-        }
-
-        await interaction.message.edit({
-            embeds: [
-                {
-                    color: winners.length ? COLORS.SECONDARY : COLORS.RED,
-                    author: {
-                        name: "GIVEAWAY ENDED",
-                    },
-                    title: interaction.message.embeds[0].title,
-                    description: (interaction.client as Client).locales.getText(interaction.guildLocale, winners.length ? "giveawayWinners" : "giveawayNoWinners"),
-                    fields: winners.length ? [
-                        {
-                            name: "Congratulations",
-                            value: winners.join(" "),
-                        },
-                    ] : [],
-                    footer: {
-                        text: winners.length ? `${ winnerCount } Winners` : "",
-                    },
-                    timestamp: interaction.createdAt.toISOString(),
-                },
-            ],
-            components: winners.length ? [
-                {
-                    type: ComponentType.ActionRow,
-                    components: [
-                        {
-                            type: ComponentType.Button,
-                            label: "Reroll Giveaway",
-                            style: ButtonStyle.Secondary,
-                            customId: MessageComponents.GiveawayEndButton,
-                        },
-                    ],
-                },
-            ] : [],
+        const drawn = await drawGiveaway(interaction.message, interaction.guildLocale).catch((e: Error) => {
+            Logger.error(e);
+            return false;
         });
 
-        await GiveawayModel.findByIdAndDelete(interaction.message.id).catch(Logger.error);
+        if (!drawn) {
+            await interaction.followUp({
+                content: (interaction.client as Client).locales.getText(interaction.locale, "giveawayEndError"),
+                flags: MessageFlags.Ephemeral,
+            }).catch(Logger.ignore);
+            return;
+        }
 
-        await interaction.deferUpdate();
+        await GiveawayModel.findByIdAndDelete(interaction.message.id).catch(Logger.error);
     }
 }
 
