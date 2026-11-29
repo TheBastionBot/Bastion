@@ -2,8 +2,8 @@
  * @author TRACTION (iamtraction)
  * @copyright 2022
  */
-import { ButtonInteraction, PermissionFlagsBits } from "discord.js";
-import { Logger, MessageComponent } from "@bastion/tesseract";
+import { ButtonInteraction, MessageFlags, PermissionFlagsBits } from "discord.js";
+import { Client, Logger, MessageComponent } from "@bastion/tesseract";
 
 import GiveawayModel from "../models/Giveaway.js";
 import MessageComponents from "../utils/components.js";
@@ -19,11 +19,23 @@ class GiveawayEndButton extends MessageComponent {
     }
 
     public async exec(interaction: ButtonInteraction<"cached">): Promise<void> {
-        if (await drawGiveaway(interaction.message, interaction.guildLocale)) {
-            await GiveawayModel.findByIdAndDelete(interaction.message.id).catch(Logger.error);
+        // the draw can outlast the interaction's response window
+        await interaction.deferUpdate();
+
+        const drawn = await drawGiveaway(interaction.message, interaction.guildLocale).catch((e: Error) => {
+            Logger.error(e);
+            return false;
+        });
+
+        if (!drawn) {
+            await interaction.followUp({
+                content: (interaction.client as Client).locales.getText(interaction.locale, "giveawayEndError"),
+                flags: MessageFlags.Ephemeral,
+            }).catch(Logger.ignore);
+            return;
         }
 
-        await interaction.deferUpdate();
+        await GiveawayModel.findByIdAndDelete(interaction.message.id).catch(Logger.error);
     }
 }
 
